@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toppleworks — Build &amp; Demolish Physics Sandbox</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; background: #20303c; color: #eef6fb; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+  #topbar { width: 100%; max-width: 1420px; display: flex; align-items: center; gap: 14px; padding: 10px 16px; flex-wrap: wrap; }
+  #topbar h1 { font-size: 26px; letter-spacing: 3px; font-weight: 900; color: #ffd94d; text-shadow: 0 2px 0 #b7791f; }
+  #topbar .sub { color: #a9c6d8; font-size: 13px; }
+  #topbar .spacer { flex: 1; }
+  .pill { background: #2e4555; border: 1px solid #47687e; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+  .pill b { color: #ffd94d; }
+  button { font: inherit; cursor: pointer; border: 1px solid #47687e; background: #2e4555; color: #eef6fb; border-radius: 10px; padding: 7px 12px; }
+  button:hover { background: #3a5a70; }
+  button.active { background: #ffd94d; color: #20303c; border-color: #ffd94d; font-weight: 700; }
+  #wrap { display: flex; gap: 12px; align-items: flex-start; padding: 0 16px 12px; max-width: 1420px; width: 100%; }
+  #toolbar { display: flex; flex-direction: column; gap: 8px; width: 118px; flex: none; }
+  #toolbar .label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #8fb0c4; margin-top: 4px; }
+  #toolbar button { text-align: left; font-size: 14px; padding: 9px 10px; }
+  #stage { flex: 1; min-width: 0; }
+  canvas { width: 100%; height: auto; display: block; border-radius: 14px; box-shadow: 0 14px 40px rgba(0,0,0,.45); background: #7ec8f7; touch-action: none; cursor: grab; }
+  #hintbar { width: 100%; max-width: 1420px; padding: 0 16px 16px; color: #cfe3ef; font-size: 14px; display: flex; gap: 10px; align-items: center; }
+  #hintbar .dot { color: #ffd94d; }
+</style>
+</head>
+<body>
+  <div id="topbar">
+    <h1>TOPPLEWORKS</h1>
+    <span class="sub">build it up · knock it down</span>
+    <span class="spacer"></span>
+    <span class="pill">Bodies: <b id="count">0</b></span>
+    <button data-gravity="earth" class="active">🌍 Earth</button>
+    <button data-gravity="moon">🌙 Moon</button>
+    <button data-gravity="zero">🛰 Zero-G</button>
+    <button id="pauseBtn">⏸ Pause</button>
+    <button id="resetBtn">↺ Reset</button>
+    <button id="boomBtn">💥 Detonate</button>
+  </div>
+  <div id="wrap">
+    <div id="toolbar">
+      <div class="label">Tools</div>
+      <button data-tool="drag" class="active" data-hint="Drag any object to move it — flick and release to throw it. Click a bomb to set it off.">✋ Drag / Throw</button>
+      <button data-tool="crate" data-hint="Click anywhere to drop a wooden crate. Stack them into towers.">📦 Crate</button>
+      <button data-tool="plank" data-hint="Click to place a wooden plank — bridges, roofs and domino tops.">🪵 Plank</button>
+      <button data-tool="beam" data-hint="Click to place a heavy steel beam. Great for crushing, terrible for floating.">🔩 Steel Beam</button>
+      <button data-tool="ball" data-hint="Click to drop a bouncy ball.">🔴 Ball</button>
+      <button data-tool="car" data-hint="Click to spawn a little car with two jointed wheels. Drag it up the ramp and let it fly.">🚗 Car</button>
+      <button data-tool="bomb" data-hint="Click to place a bomb, then click the bomb (or the Detonate button) to blow it up.">💣 Bomb</button>
+      <button data-tool="erase" data-hint="Click or drag over objects to erase them.">🧽 Eraser</button>
+    </div>
+    <div id="stage">
+      <canvas id="cv" width="1280" height="800"></canvas>
+    </div>
+  </div>
+  <div id="hintbar"><span class="dot">●</span><span id="hint">Drag any object to move it — flick and release to throw it. Click a bomb to set it off.</span></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
