@@ -1,123 +1,96 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Toppleworks — Build &amp; Demolish Physics Sandbox</title>
+<meta name="theme-color" content="#20222c">
+<link rel="icon" href="data:,">
+<title>Toppleworks PRIME · Sunset Foundry</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: #eef6fb;
-    background: radial-gradient(1200px 600px at 50% -10%, #34557a 0%, #1d2f45 55%, #131f2e 100%) fixed;
-    display: flex; flex-direction: column; align-items: center; min-height: 100vh;
-  }
-  #topbar {
-    width: 100%; max-width: 1420px; display: flex; align-items: center; gap: 10px; padding: 10px 16px; flex-wrap: wrap;
-  }
-  .logo { display: flex; align-items: baseline; gap: 10px; margin-right: 4px; }
-  .logo h1 {
-    font-size: 27px; letter-spacing: 3px; font-weight: 900; line-height: 1;
-    background: linear-gradient(180deg, #fff3b0 0%, #ffd94d 45%, #ff9f1c 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
-    filter: drop-shadow(0 2px 0 #8a4b00) drop-shadow(0 4px 8px rgba(0,0,0,.35));
-  }
-  .logo .sub { color: #a9c6d8; font-size: 13px; font-style: italic; }
-  .spacer { flex: 1; }
-  .group { display: flex; gap: 4px; padding: 3px; border-radius: 13px; background: rgba(0,0,0,.22); box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
-  .pill {
-    background: linear-gradient(180deg, #34506a, #263d52); border: 1px solid #4b6f8a; border-radius: 999px; padding: 6px 13px;
-    font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.12); white-space: nowrap;
-  }
-  .pill b { color: #ffd94d; }
-  .pill.score { background: linear-gradient(180deg, #ffcf3d, #ff9f1c); color: #3a1d00; border-color: #ffe08a; font-weight: 800; }
-  .pill.score b { color: #3a1d00; font-size: 15px; }
-  .pill.score .stars { color: #7a3d00; letter-spacing: 1px; margin-left: 4px; }
-  .pill.bump { animation: bump .25s ease-out; }
-  @keyframes bump { 0% { transform: scale(1.12); } 100% { transform: scale(1); } }
-  button {
-    font: inherit; cursor: pointer; color: #eef6fb; border-radius: 10px; padding: 7px 12px;
-    border: 1px solid #4b6f8a; background: linear-gradient(180deg, #3a5a74, #2a445a);
-    box-shadow: 0 2px 0 #18293a, 0 3px 8px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.14);
-    transition: transform .08s, background .15s, box-shadow .08s; white-space: nowrap;
-  }
-  button:hover { background: linear-gradient(180deg, #46708f, #33536c); }
-  button:active { transform: translateY(2px); box-shadow: 0 0 0 #18293a, inset 0 1px 0 rgba(255,255,255,.1); }
-  button.active {
-    background: linear-gradient(180deg, #ffe680, #ffc531); color: #2a1a00; border-color: #fff0a8; font-weight: 800;
-    box-shadow: 0 2px 0 #a86d00, 0 0 14px rgba(255,210,70,.45), inset 0 1px 0 rgba(255,255,255,.6);
-  }
-  .group button { box-shadow: none; border-color: transparent; background: transparent; padding: 6px 10px; }
-  .group button:hover { background: rgba(255,255,255,.08); }
-  .group button.active { background: linear-gradient(180deg, #ffe680, #ffc531); box-shadow: 0 0 12px rgba(255,210,70,.4); }
-  #boomBtn { background: linear-gradient(180deg, #ff6b4a, #d63a2e); border-color: #ff9b85; box-shadow: 0 2px 0 #7e1d17, 0 3px 10px rgba(214,58,46,.45), inset 0 1px 0 rgba(255,255,255,.3); font-weight: 700; }
-  #boomBtn:hover { background: linear-gradient(180deg, #ff8566, #e2483b); }
-  #slowBtn.active { background: linear-gradient(180deg, #8fb2ff, #5b8cff); color: #fff; border-color: #c4d6ff; box-shadow: 0 2px 0 #2c4fa8, 0 0 14px rgba(91,140,255,.5); }
-  #wrap { display: flex; gap: 12px; align-items: flex-start; padding: 0 16px 12px; max-width: 1420px; width: 100%; }
-  #toolbar {
-    display: flex; flex-direction: column; gap: 6px; width: 118px; flex: none; padding: 8px 6px; border-radius: 16px;
-    background: linear-gradient(180deg, rgba(52,80,106,.55), rgba(30,48,66,.55)); border: 1px solid rgba(120,160,190,.25);
-    box-shadow: 0 10px 30px rgba(0,0,0,.3);
-  }
-  #toolbar .label { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.6px; color: #8fb0c4; margin: 4px 4px 0; }
-  #toolbar button { text-align: left; font-size: 13.5px; padding: 8px 8px; display: flex; align-items: center; gap: 6px; }
-  #toolbar button .k { margin-left: auto; font-size: 10px; opacity: .55; font-weight: 700; }
-  #toolbar button.new::after { content: "NEW"; font-size: 8.5px; font-weight: 900; color: #fff; background: #ef5d60; border-radius: 6px; padding: 1px 4px; margin-left: auto; }
-  #toolbar button.new .k { display: none; }
-  #stage { flex: 1; min-width: 0; position: relative; }
-  canvas {
-    width: 100%; height: auto; display: block; border-radius: 16px; background: #7ec8f7; touch-action: none; cursor: grab;
-    box-shadow: 0 0 0 3px rgba(255,255,255,.08), 0 18px 50px rgba(0,0,0,.5);
-  }
-  #hintbar { width: 100%; max-width: 1420px; padding: 0 16px 16px; color: #cfe3ef; font-size: 14px; display: flex; gap: 10px; align-items: center; }
-  #hintbar .dot { color: #ffd94d; text-shadow: 0 0 8px rgba(255,217,77,.7); }
-  #hintbar.warn { color: #ffd2c4; }
-  #hintbar.warn .dot { color: #ff6b4a; }
-  #hintbar .keys { margin-left: auto; color: #7f9db2; font-size: 12px; white-space: nowrap; }
-  #hintbar kbd { background: #2a445a; border: 1px solid #4b6f8a; border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font: inherit; font-size: 11px; color: #cfe3ef; }
-  @media (max-width: 900px) {
-    #wrap { flex-direction: column; }
-    #toolbar { flex-direction: row; flex-wrap: wrap; width: 100%; }
-    #toolbar .label { width: 100%; }
-    #hintbar .keys { display: none; }
-  }
+*{box-sizing:border-box}
+:root{color-scheme:dark;--panel:#21252d;--line:#444950;--ink:#fbedd2;--muted:#b1b4b2;--gold:#ffca55;--orange:#ff784c;--mono:"Courier New",monospace;--rail:clamp(130px,12vw,176px)}
+body{margin:0;background:#151922;color:var(--ink);font:600 14px Arial,Helvetica,sans-serif;height:100vh;height:100dvh;display:grid;grid-template-rows:76px minmax(0,1fr) 32px;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid white;outline-offset:-3px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px;background:linear-gradient(#2a2d35,#20232a);border-bottom:3px solid #11151c;box-shadow:inset 0 1px #50545b;z-index:2}
+.brand{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.mark{width:39px;height:41px;background:var(--orange);color:#20252a;display:grid;place-items:center;clip-path:polygon(20% 0,100% 0,100% 79%,80% 100%,0 100%,0 20%);position:relative}
+.mark:before{content:"";width:20px;height:14px;transform:skewY(-22deg);border-top:5px solid;border-bottom:5px solid}
+.wordmark{font-weight:1000;letter-spacing:-1.8px;font-size:clamp(21px,2.3vw,35px);font-style:italic;line-height:.95}
+.edition{font:bold 10px var(--mono);letter-spacing:3px;color:var(--orange);margin-top:4px}
+.readout{display:flex;gap:12px;align-items:center;border-left:1px solid var(--line);padding-left:18px}
+.number{font-size:clamp(29px,3.2vw,48px);letter-spacing:-2.8px;font-weight:1000;line-height:1;font-variant-numeric:tabular-nums}
+.microlabel,.rail-head,.mission-head,.tool-key,.controls small,footer{font:700 10px var(--mono);letter-spacing:1.1px;text-transform:uppercase}
+.microlabel{color:#c2c0b9;white-space:nowrap}.stars{display:flex;gap:4px;font:900 21px Arial;line-height:1.1;color:#84868a}
+.stars .lit{color:var(--gold);text-shadow:0 0 12px #ffb54a88}
+.controls{display:flex;gap:5px;align-items:center}
+.controls button{height:36px;border:1px solid #50545a;border-radius:3px;background:#30353d;padding:0 9px;font-size:12px;font-weight:700;white-space:nowrap}
+.controls button:hover,.tool:hover{background:#3d4149}
+.controls button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+.controls button small{font-size:9px;letter-spacing:0;color:#b1afb0;margin-left:4px}
+.controls #detonate{background:var(--orange);color:#251e20;border-color:#ff996b;text-transform:uppercase;letter-spacing:.5px;font-weight:900}
+.controls #detonate small{color:#522e23}
+main{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);min-height:0}
+aside{display:flex;flex-direction:column;padding:12px 7px 8px;background:linear-gradient(100deg,#282d36,#1b2029);border-right:3px solid #11151d;min-height:0}
+.rail-head{color:#c5c5bf;display:flex;align-items:center;gap:8px;padding:0 6px 11px;font-size:11px}
+.rail-head:after{content:"";height:3px;flex:1;background:repeating-linear-gradient(120deg,#67675e 0 2px,transparent 2px 5px)}
+#tools{display:grid;grid-template-rows:repeat(10,minmax(0,1fr));gap:4px;min-height:0;max-height:610px;flex:1}
+.tool{display:grid;grid-template-columns:34px 1fr 14px;align-items:center;text-align:left;gap:3px;padding:0 6px 0 4px;border:1px solid #444b55;border-radius:3px;background:linear-gradient(105deg,#30353d,#282d35);font-size:13px;line-height:1.05;font-weight:700}
+.tool canvas{width:34px;height:34px}.tool-key{font-size:10px;letter-spacing:0;background:#22262d;color:#c0c1bb;border:1px solid #484d52;border-radius:2px;text-align:center;line-height:15px}
+.tool[aria-pressed=true]{border-color:var(--gold);background:#484035;color:#ffdb88;box-shadow:inset 3px 0 var(--gold)}
+.tool[aria-pressed=true] .tool-key{background:var(--gold);color:#302821;border-color:var(--gold)}
+.rail-foot{margin-top:auto;padding:12px 5px 1px;font:bold 10px var(--mono);color:#a6b9af;letter-spacing:.6px}
+.lamp{display:inline-block;width:7px;height:7px;background:#8de0b6;box-shadow:0 0 6px #83cdae88;margin-right:6px;border-radius:50%}
+#viewport{position:relative;overflow:hidden;background:#343047;min-width:0}
+#yard{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#yard:active{cursor:grabbing}
+.site{position:absolute;top:clamp(12px,2.6vh,26px);left:clamp(15px,2.2vw,34px);pointer-events:none;color:#ffe7bb;text-shadow:0 2px #312b3d}
+.site .district{display:flex;align-items:center;gap:7px;color:#ffbf7c;font:700 10px var(--mono);letter-spacing:1.8px}
+.district:before{content:"";background:#ffb667;width:21px;height:3px}
+h1{margin:5px 0 0;font-size:clamp(27px,3.9vw,65px);font-weight:1000;line-height:.84;letter-spacing:-2.9px;text-transform:uppercase;font-style:italic}
+.site .zone{font:700 10px var(--mono);letter-spacing:1px;margin-top:9px;color:#ffe7c8}
+.mission{position:absolute;right:13px;top:13px;width:clamp(188px,18.2vw,248px);padding:11px 13px;background:#242731f5;border:1px solid #7a726d;border-top:3px solid var(--gold);border-radius:2px;box-shadow:3px 4px #1a1d2780;pointer-events:none}
+.mission-head{display:flex;align-items:center;justify-content:space-between;color:var(--gold);font-size:12px;letter-spacing:1.2px}.mission-head span{font-size:10px;color:#c5c2b9}
+.mission ul{list-style:none;padding:0;margin:8px 0}.mission li{display:flex;align-items:center;gap:7px;font-size:clamp(11px,1vw,15px);line-height:1.85;white-space:nowrap}
+.mission i{width:13px;height:13px;line-height:12px;border:1px solid #a59c8c;text-align:center;font-style:normal;font-size:12px;color:#1c2925}
+.mission .done i{background:#99dfb4;border-color:#99dfb4}
+.mission li b{font:700 10px var(--mono);color:var(--gold);margin-left:auto}
+.mission-total{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #505058;padding-top:6px;color:#c9c6bd;font:700 10px var(--mono);text-transform:uppercase;letter-spacing:.7px}
+.mission-total strong{font-size:14px;color:#fff0ca}
+#combo{position:absolute;right:14px;top:170px;font:1000 italic clamp(22px,3.3vw,48px)/1 Arial,sans-serif;color:#ffda69;text-shadow:2px 3px #292633;pointer-events:none}
+#banner{position:absolute;left:50%;top:18%;transform:translateX(-50%) rotate(-2deg);text-align:center;padding:10px 22px;background:#20252e;color:#ffe7ae;border-block:4px solid #ffbb53;box-shadow:6px 7px #27243255;white-space:nowrap;pointer-events:none}
+#banner small{display:block;font:700 10px var(--mono);letter-spacing:2px;color:#ffc65d;margin-bottom:3px}
+#banner strong{font-size:clamp(18px,2.7vw,45px);font-style:italic;font-weight:1000;letter-spacing:-1.1px}
+footer{background:#1c2028;border-top:1px solid #50535b;color:#cbc9c1;display:flex;align-items:center;justify-content:space-between;padding:0 15px;gap:12px;font-size:10px;letter-spacing:.6px}
+footer b{color:var(--gold)}footer span:last-child{color:#adbdba}
+@media(max-width:990px){header{padding:0 10px;gap:7px}.controls button{padding:0 6px}.controls small{display:none}.mark{width:29px;height:32px}.readout{padding-left:9px;gap:6px}.tool{grid-template-columns:30px 1fr 12px;font-size:12px}.tool canvas{width:30px;height:30px}.mission{right:8px;padding:8px 9px}#combo{top:151px}}
+@media(max-height:590px){body{grid-template-rows:57px minmax(0,1fr) 25px}.tool canvas{width:28px;height:28px}aside{padding-top:6px}.rail-head{padding-bottom:6px}.rail-foot{padding-top:4px}.site{top:12px}}
+@media(max-width:780px){:root{--rail:110px}.brand{gap:4px}.controls{gap:2px}.controls button{font-size:10px;padding:0 4px}.mark{display:none}.microlabel{font-size:8px}.tool{grid-template-columns:23px 1fr 11px;padding:0 3px;gap:1px;font-size:11px}.tool canvas{width:24px;height:24px}.mission{width:162px}.mission li{font-size:10px}.rail-foot,footer span:last-child{display:none}}
 </style>
 </head>
 <body>
-  <div id="topbar">
-    <div class="logo"><h1>TOPPLEWORKS</h1><span class="sub">build it up · knock it down</span></div>
-    <span class="spacer"></span>
-    <span class="pill score" title="Destruction score — topple, smash and blow things up. Stars at 500 / 1,500 / 3,000.">🏆 <b id="score">0</b><span class="stars" id="stars">☆☆☆</span></span>
-    <span class="pill">Bodies: <b id="count">0</b></span>
-    <span class="group">
-      <button data-gravity="earth" class="active">🌍 Earth</button>
-      <button data-gravity="moon">🌙 Moon</button>
-      <button data-gravity="zero">🛰 Zero-G</button>
-    </span>
-    <button id="slowBtn" title="Slow motion (S)">🐢 Slow-Mo</button>
-    <button id="pauseBtn" title="Pause (Space)">⏸ Pause</button>
-    <button id="resetBtn" title="Reset the playground (R)">↺ Reset</button>
-    <button id="boomBtn" title="Set off every bomb and TNT crate (D)">💥 Detonate</button>
-  </div>
-  <div id="wrap">
-    <div id="toolbar">
-      <div class="label">Tools</div>
-      <button data-tool="drag" class="active" data-hint="Drag any object to move it — flick and release to throw it. Click a bomb or TNT crate to set it off.">✋ Drag<span class="k">1</span></button>
-      <button data-tool="crate" data-hint="Click anywhere to drop a wooden crate. Stack them into towers.">📦 Crate<span class="k">2</span></button>
-      <button data-tool="plank" data-hint="Click to place a wooden plank — bridges, roofs and domino tops.">🪵 Plank<span class="k">3</span></button>
-      <button data-tool="beam" data-hint="Click to place a heavy steel beam. Great for crushing, terrible for floating.">🔩 Beam<span class="k">4</span></button>
-      <button data-tool="ball" data-hint="Click to drop a bouncy ball.">🔴 Ball<span class="k">5</span></button>
-      <button data-tool="car" data-hint="Click to spawn a little car with two jointed wheels. Drag it up the ramp and let it fly.">🚗 Car<span class="k">6</span></button>
-      <div class="label">Boom</div>
-      <button data-tool="bomb" data-hint="Click to place a bomb, then click the bomb (or the Detonate button) to blow it up.">💣 Bomb<span class="k">7</span></button>
-      <button data-tool="tnt" class="new" data-hint="Click to place a TNT crate. Click it to detonate — blasts set off nearby TNT in a chain reaction, and so do hard hits.">🧨 TNT<span class="k">8</span></button>
-      <button data-tool="wrecker" class="new" data-hint="Click to drop a heavy wrecking ball — drag it high and let it fall, or fling it at a tower.">⚫ Wrecker<span class="k">9</span></button>
-      <button data-tool="erase" data-hint="Click or drag over objects to erase them.">🧽 Eraser<span class="k">0</span></button>
-    </div>
-    <div id="stage">
-      <canvas id="cv" width="1280" height="800"></canvas>
-    </div>
-  </div>
-  <div id="hintbar"><span class="dot">●</span><span id="hint">Drag any object to move it — flick and release to throw it. Click a bomb or TNT crate to set it off.</span>
-    <span class="keys"><kbd>Space</kbd> pause · <kbd>S</kbd> slow-mo · <kbd>D</kbd> detonate · <kbd>R</kbd> reset · <kbd>1</kbd>–<kbd>0</kbd> tools</span></div>
-  <script type="module" src="./src/main.js"></script>
-</body>
-</html>
+<header>
+  <div class="brand" aria-label="Toppleworks PRIME"><div class="mark"></div><div><div class="wordmark">TOPPLEWORKS</div><div class="edition">PRIME</div></div></div>
+  <div class="readout"><strong class="number" id="score">0</strong><div><div class="microlabel">Destruction score</div><div class="stars" aria-label="Stars earned" id="stars"><span>☆</span><span>☆</span><span>☆</span></div></div></div>
+  <nav class="controls" aria-label="Simulation controls">
+    <button id="gravity" title="Cycle gravity">↓ Earth</button>
+    <button id="slow" aria-pressed="false">Slow-mo <small>S</small></button>
+    <button id="pause" aria-pressed="false">Pause <small>␣</small></button>
+    <button id="reset">Reset <small>R</small></button>
+    <button id="detonate">✷ Detonate <small>D</small></button>
+  </nav>
+</header>
+<main><aside aria-label="Construction tools"><div class="rail-head">Tool rack</div><div id="tools"></div><div class="rail-foot"><i class="lamp"></i><span id="object-count"></span> objects</div></aside>
+<section id="viewport" aria-label="Sunset Foundry sandbox">
+  <canvas id="yard" aria-label="Interactive physics yard. Select a tool and click to place it, or drag a body and release to throw."></canvas>
+  <div class="site"><div class="district">DEMOLITION YARD / 07</div><h1>Sunset<br>Foundry</h1><div class="zone" id="zone">FREE BUILD</div></div>
+  <section class="mission" aria-label="Missions"><div class="mission-head">Missions <span id="mission-count">0 / 3</span></div><ul>
+    <li><i></i>Topple the Golden Ball <b>+500</b></li>
+    <li><i></i>Chain an ×8 combo</li>
+    <li><i></i>Blast 3 TNT in one chain</li>
+  </ul><div class="mission-total">Destruction <strong id="mission-score">0</strong></div></section>
+  <div id="combo" hidden></div><div id="banner" role="status" hidden><small id="banner-label"></small><strong id="banner-title"></strong></div>
+</section></main>
+<footer><span><b id="tool-status">DRAG / THROW</b> &nbsp; / &nbsp; <span id="hint">Grab the wrecker and swing for the gold.</span></span><span id="clock">● LIVE &nbsp; / &nbsp; 1.00×</span></footer>
+<script type="module" src="./src/main.js"></script>
+</body></html>

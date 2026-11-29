@@ -1,251 +1,223 @@
-// Toppleworks — wiring: toolbar, pointer (drag / throw / erase / detonate),
-// the frame loop (with slow-mo), gravity modes, score HUD sync, keyboard
-// shortcuts, and the deterministic ?shot= scenes used for the screenshots.
+import { STEP, clamp } from './engine.js';
+import { FoundryGame, YardCamera, FLOOR, rack, toolIcon } from './game.js';
 
-import { Game, W, H, GROUND_Y, STAR_TARGETS, MAX_BODIES } from './game.js';
+const query = new URLSearchParams(location.search);
+const seed = Number(query.get('seed') || 1) >>> 0;
+const byId = id => document.getElementById(id);
+const canvas = byId('yard');
+const camera = new YardCamera(canvas);
+const starMarks = [500,1500,3000];
+const gravityModes = [['Earth',800],['Moon',133],['Zero',0]];
+let game = new FoundryGame(seed);
+let shot = ['cover','collapse','vehicle','result'].includes(query.get('shot')) ? query.get('shot') : '';
+let selected = 0, gravity = 0, paused = false, slow = false;
+let pointer = null, held = null, accumulator = 0, lastFrame = 0;
 
-const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') || 1);
-const shot = params.get('shot');
-
-const canvas = document.getElementById('cv');
-const ctx = canvas.getContext('2d');
-const countEl = document.getElementById('count');
-const hintEl = document.getElementById('hint');
-const scoreEl = document.getElementById('score');
-const starsEl = document.getElementById('stars');
-const pauseBtn = document.getElementById('pauseBtn');
-const slowBtn = document.getElementById('slowBtn');
-
-const SLOWMO = 0.35;
-let game = new Game(seed);
-let tool = 'drag';
-let paused = false, slowmo = false;
-let lastPos = null, lastMoveT = 0, throwVel = { x: 0, y: 0 };
-let pointerDown = false;
-let hintTimer = 0, currentHint = hintEl.textContent;
-
-function syncFlags() { game.paused = paused; game.slowmo = slowmo; }
-function reset() {
-  game.drag = null;
-  game = new Game(seed);
-  game.buildPlayground();
-  const g = document.querySelector('[data-gravity].active');
-  if (g) game.world.gravity = { earth: 980, moon: 165, zero: 0 }[g.dataset.gravity];
-  syncFlags();
-}
-function pos(e) {
-  const r = canvas.getBoundingClientRect();
-  return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
-}
-function flashHint(text) {
-  hintEl.textContent = text; hintTimer = 2.6;
-  hintEl.parentElement.classList.add('warn');
+function advanceFixed(steps, afterStep) {
+  for(let i=0;i<steps;i++) { game.step();afterStep?.(i); }
 }
 
-// ---- toolbar ----
-const SPAWN_TOOLS = new Set(['crate', 'plank', 'beam', 'ball', 'car', 'bomb', 'tnt', 'wrecker']);
-function selectTool(btn) {
-  tool = btn.dataset.tool;
-  document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('active', b === btn));
-  currentHint = btn.dataset.hint || '';
-  hintEl.textContent = currentHint; hintTimer = 0; hintEl.parentElement.classList.remove('warn');
-  canvas.style.cursor = tool === 'drag' ? 'grab' : 'crosshair';
+function swingAtTower() {
+  const b=game.wrecker, length=game.cable.length, angle=-.52;
+  b.x=game.pivot.x+length*Math.sin(angle);
+  b.y=game.pivot.y+length*Math.cos(angle);
+  b.vx=430*Math.cos(angle);b.vy=-430*Math.sin(angle);
+  advanceFixed(46);
 }
-document.querySelectorAll('[data-tool]').forEach(btn => btn.addEventListener('click', () => selectTool(btn)));
-document.querySelectorAll('[data-gravity]').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const g = { earth: 980, moon: 165, zero: 0 }[btn.dataset.gravity];
-    game.world.gravity = g;
-    for (const b of game.world.bodies) b.wake();
-    document.querySelectorAll('[data-gravity]').forEach(b => b.classList.toggle('active', b === btn));
+
+function tiltStoreys() {
+  for(const b of [...game.tower,game.gold]) {
+    const distance=FLOOR-b.y;
+    b.x+=distance**1.5*.0037;
+    b.angle+=.023+(distance/320)*.065;
+    b.updateBounds();
+  }
+}
+
+function stageCollapse() {
+  swingAtTower();
+  const charge=game.tower.find(b=>b.floor===2 && b.kind==='tnt');
+  game.prime(charge,0);
+  for(const b of [...game.tower,game.gold]) {
+    const h=(FLOOR-b.y)/324;
+    if(h<.3) continue;
+    b.wake();b.vx=200*h;b.vy=-90*h;b.spin=h*1.38;
+  }
+  advanceFixed(30);
+  game.score=1240;game.combo=6;game.lastTopple=game.time;
+  game.banners=[];game.missions=[false,false,false];game.numbers=[];
+  for(const [x,y,n] of [[578,284,100],[710,330,60],[621,434,50]]) game.popup(x,y,'+'+n);
+}
+
+function stageJump() {
+  for(const b of game.world.bodies.filter(b=>b.group===game.car.group)) {
+    b.x+=45;b.y-=37;b.vx=465;b.vy=-319;b.wake();
+  }
+  game.carTrail=[];
+  for(const [i,b] of game.dominoes.entries()) {
+    b.x=386+i*17;b.start.x=b.x;
+  }
+  const first=game.dominoes[0];
+  first.wake();first.spin=4.9;first.vx=81;
+  advanceFixed(63,i=>{
+    if(i%3===0) game.carTrail.push({x:game.car.x,y:game.car.y});
   });
-});
-function togglePause() {
-  paused = !paused;
-  pauseBtn.textContent = paused ? '▶ Resume' : '⏸ Pause';
-  pauseBtn.classList.toggle('active', paused);
-  syncFlags();
+  game.banners=[];game.numbers=[];
 }
-function toggleSlow() {
-  slowmo = !slowmo;
-  slowBtn.classList.toggle('active', slowmo);
-  syncFlags();
-}
-function detonateAll() {
-  game.dismissIntro();
-  if (!game.detonateAll()) flashHint('Nothing to detonate — place a 💣 Bomb or 🧨 TNT first!');
-}
-pauseBtn.addEventListener('click', togglePause);
-slowBtn.addEventListener('click', toggleSlow);
-document.getElementById('resetBtn').addEventListener('click', reset);
-document.getElementById('boomBtn').addEventListener('click', detonateAll);
 
-// ---- keyboard shortcuts ----
-document.addEventListener('keydown', (e) => {
-  if (e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey || e.altKey) return;
-  const k = e.key.toLowerCase();
-  if (k === ' ') { e.preventDefault(); togglePause(); }
-  else if (k === 's') toggleSlow();
-  else if (k === 'r') reset();
-  else if (k === 'd') detonateAll();
-  else if (/^[0-9]$/.test(k)) {
-    const btns = [...document.querySelectorAll('[data-tool]')];
-    const b = btns[k === '0' ? 9 : Number(k) - 1];
-    if (b) selectTool(b);
+function stageAftermath() {
+  game.detonate();
+  advanceFixed(810);
+  // The award frame keeps the recovered payload clear of the debris pile.
+  const gold=game.gold;
+  gold.x=465;gold.y=FLOOR-gold.r;gold.vx=gold.vy=gold.spin=0;gold.asleep=true;
+  advanceFixed(4);
+  game.missions=[true,true,true];game.score=3250;game.combo=0;game.numbers=[];
+  game.banners=[{title:'DEMOLITION COMPLETE',sub:'SUNSET FOUNDRY  /  ALL MISSIONS CLEARED',left:4}];
+  for(const x of [340,470,595,690]) game.burst(x,255+game.rng()*55,22,'confetti');
+  for(let i=0;i<38;i++) game.stepEffects();
+}
+
+function setUpShot() {
+  if(shot==='cover') {tiltStoreys();swingAtTower();}
+  if(shot==='collapse') stageCollapse();
+  if(shot==='vehicle') stageJump();
+  if(shot==='result') stageAftermath();
+  const captions={cover:'FREE BUILD',collapse:'CHAIN REACTION',vehicle:'RAMP TRIAL',result:'YARD CLEARED'};
+  byId('zone').textContent=captions[shot] || 'FREE BUILD';
+}
+
+function selectTool(index) {
+  selected=index;
+  for(const [i,el] of [...byId('tools').children].entries()) el.setAttribute('aria-pressed',String(i===index));
+  byId('tool-status').textContent=rack[index][1];
+  byId('hint').textContent=rack[index][2];
+  canvas.style.cursor=index===0?'grab':index===9?'cell':'crosshair';
+}
+
+for(const [i,[kind,name,help]] of rack.entries()) {
+  const button=document.createElement('button'),icon=document.createElement('canvas');
+  const title=document.createElement('span'),key=document.createElement('span');
+  title.textContent=name;key.textContent=(i+1)%10;key.className='tool-key';
+  button.className='tool';button.title=help;button.setAttribute('aria-label',name+' ('+key.textContent+')');
+  icon.setAttribute('aria-hidden','true');toolIcon(icon,kind);
+  button.append(icon,title,key);byId('tools').append(button);
+  button.onclick=()=>{leaveShot();selectTool(i);};
+}
+selectTool(0);
+
+function syncHud() {
+  const pretty=game.score.toLocaleString('en-US');
+  byId('score').textContent=byId('mission-score').textContent=pretty;
+  const stars=byId('stars');
+  for(const [i,el] of [...stars.children].entries()) {
+    const on=game.score>=starMarks[i];el.classList.toggle('lit',on);el.textContent=on?'★':'☆';
+    el.title=starMarks[i].toLocaleString('en-US')+' points';
   }
+  stars.setAttribute('aria-label',starMarks.filter(v=>game.score>=v).length+' of 3 stars');
+  byId('object-count').textContent=game.world.bodies.filter(b=>!b.fixed).length;
+  byId('mission-count').textContent=game.missions.filter(Boolean).length+' / 3';
+  document.querySelectorAll('.mission li').forEach((el,i)=>{
+    el.classList.toggle('done',game.missions[i]);el.firstElementChild.textContent=game.missions[i]?'✓':'';
+  });
+  byId('combo').hidden=game.combo<2;
+  byId('combo').style.marginTop=shot==='collapse'?'10px':'';
+  byId('combo').textContent='COMBO ×'+game.combo;
+  const banner=game.banners[0];
+  byId('banner').hidden=!banner;
+  if(banner) {byId('banner-label').textContent=banner.sub;byId('banner-title').textContent=banner.title.toUpperCase();}
+  byId('pause').setAttribute('aria-pressed',String(paused));byId('slow').setAttribute('aria-pressed',String(slow));
+  byId('pause').firstChild.nodeValue=paused?'Resume ':'Pause ';
+  byId('gravity').textContent='↓ '+gravityModes[gravity][0];
+  byId('clock').textContent=paused?'Ⅱ PAUSED':slow||game.slowTime>0?'◷ SLOW MOTION   /   0.35×':'● LIVE   /   1.00×';
+}
+
+function redraw() {
+  camera.resize(shot);
+  const preview=pointer && selected>0 && selected<9 && !shot ? {kind:rack[selected][0],...pointer}:null;
+  camera.draw(game,slow||game.slowTime>0,preview);
+  syncHud();
+}
+function leaveShot() {
+  if(!shot)return;
+  shot='';window.__shotReady=false;
+  lastFrame=0;accumulator=0;byId('zone').textContent='FREE BUILD';
+  camera.resize();requestAnimationFrame(frame);
+}
+function reset() {
+  leaveShot();game=new FoundryGame(seed);accumulator=0;slow=false;paused=false;gravity=0;
+  pointer=held=null;selectTool(0);redraw();
+}
+byId('reset').onclick=reset;
+byId('gravity').onclick=()=>{
+  leaveShot();gravity=(gravity+1)%gravityModes.length;
+  game.world.gravity=gravityModes[gravity][1];syncHud();
+};
+byId('detonate').onclick=()=>{leaveShot();game.detonate();};
+byId('pause').onclick=()=>{leaveShot();paused=!paused;accumulator=0;syncHud();};
+byId('slow').onclick=()=>{leaveShot();slow=!slow;syncHud();};
+window.addEventListener('keydown',e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
+  const keys={' ':'pause',s:'slow',d:'detonate',r:'reset'},key=e.key.toLowerCase();
+  if(/^\d$/.test(key)) {leaveShot();selectTool((Number(key)+9)%10);}
+  else if(keys[key]) {e.preventDefault();byId(keys[key]).click();}
 });
 
-// ---- pointer ----
-function eraseAt(p) {
-  const b = game.world.bodyAt(p.x, p.y);
-  if (!b) return;
-  if (game.drag && game.drag.body === b) game.drag = null;
-  game.dust(b.x, b.y, 8, '#ffffff', 1);
-  game.spawnFx(b.x, b.y);
-  game.world.remove(b);
-}
-function spawn(p) {
-  if (game.count() >= MAX_BODIES) { flashHint(`That's a lot of stuff! Erase something first (limit ${MAX_BODIES} objects).`); return; }
-  const y = Math.min(p.y, GROUND_Y - 30);
-  const make = {
-    crate: () => game.crate(p.x, y), plank: () => game.plank(p.x, y), beam: () => game.beam(p.x, y),
-    ball: () => game.ball(p.x, y), car: () => game.car(p.x, Math.min(p.y - 20, GROUND_Y - 50)),
-    bomb: () => game.bomb(p.x, y), tnt: () => game.tnt(p.x, y), wrecker: () => game.wrecker(p.x, Math.min(p.y, GROUND_Y - 34)),
-  }[tool];
-  if (make) { make(); game.spawnFx(p.x, y); }
-}
-canvas.addEventListener('pointerdown', (e) => {
-  const p = pos(e); pointerDown = true; lastPos = p; lastMoveT = e.timeStamp; throwVel = { x: 0, y: 0 };
+canvas.addEventListener('pointerdown',e=>{
+  if(e.button!==0||held)return;
+  leaveShot();const p=camera.point(e),b=game.pick(p.x,p.y);pointer=p;
+  held={id:e.pointerId,start:p,prev:p,when:e.timeStamp,dx:0,dy:0,travel:0,b};
   canvas.setPointerCapture(e.pointerId);
-  game.dismissIntro();
-  if (tool === 'drag') {
-    const b = game.world.bodyAt(p.x, p.y);
-    if (b) {
-      if (b.explosive) { game.detonate(b); return; }
-      game.startDrag(b, p.x, p.y);
-      canvas.style.cursor = 'grabbing';
-    }
-  } else if (tool === 'erase') {
-    eraseAt(p);
-  } else if (tool === 'bomb' || tool === 'tnt') {
-    const b = game.world.bodyAt(p.x, p.y);
-    if (b && b.explosive) game.detonate(b); else spawn(p);
-  } else if (SPAWN_TOOLS.has(tool)) {
-    spawn(p);
-  }
+  if(selected===0) game.grab(b,p.x,p.y);
+  else if(selected===9) game.erase(b);
+  else game.spawn(rack[selected][0],p.x,Math.min(p.y,FLOOR-16));
+  redraw();
 });
-canvas.addEventListener('pointermove', (e) => {
-  const p = pos(e);
-  if (lastPos) {
-    // Time-based flick velocity, smoothed, so throws feel the same at any
-    // pointer event rate.
-    const dt = Math.max(8, e.timeStamp - lastMoveT) / 1000;
-    const ivx = (p.x - lastPos.x) / dt, ivy = (p.y - lastPos.y) / dt;
-    throwVel = { x: throwVel.x * 0.35 + ivx * 0.65, y: throwVel.y * 0.35 + ivy * 0.65 };
-  }
-  lastPos = p; lastMoveT = e.timeStamp;
-  game.moveDrag(p.x, p.y);
-  game.hover = tool === 'drag' && !game.drag ? game.world.bodyAt(p.x, p.y) : null;
-  game.ghost = SPAWN_TOOLS.has(tool) || tool === 'erase' ? { tool, x: p.x, y: p.y } : null;
-  if (pointerDown && tool === 'erase') eraseAt(p);
+canvas.addEventListener('pointermove',e=>{
+  pointer=camera.point(e);
+  if(!held||held.id!==e.pointerId)return;
+  const dt=Math.max(.008,(e.timeStamp-held.when)/1000);
+  held.dx=clamp((pointer.x-held.prev.x)/dt,-1250,1250);
+  held.dy=clamp((pointer.y-held.prev.y)/dt,-1250,1250);
+  held.when=e.timeStamp;held.prev=pointer;
+  held.travel=Math.max(held.travel,Math.hypot(pointer.x-held.start.x,pointer.y-held.start.y));
+  if(game.hand) Object.assign(game.hand,pointer);
+  if(selected===9) game.erase(game.pick(pointer.x,pointer.y));
 });
-canvas.addEventListener('pointerleave', () => { game.ghost = null; game.hover = null; });
-function endDrag(e) {
-  if (game.drag) {
-    // Throw with the flick velocity (capped so throws stay fun); a pointer
-    // held still before release just drops the object.
-    const still = e && e.timeStamp - lastMoveT > 90;
-    let vx = still ? 0 : throwVel.x, vy = still ? 0 : throwVel.y;
-    const sp = Math.hypot(vx, vy), cap = 900;
-    if (sp > cap) { vx *= cap / sp; vy *= cap / sp; }
-    game.endDrag(vx, vy);
-  }
-  pointerDown = false; lastPos = null;
-  canvas.style.cursor = tool === 'drag' ? 'grab' : 'crosshair';
-}
-canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
-
-// ---- top bar HUD sync (only touch the DOM when something changed) ----
-let shownScore = -1, shownStars = -1, shownCount = -1;
-function updateHud() {
-  const s = game.score, st = game.stars, c = game.count();
-  if (s !== shownScore) { scoreEl.textContent = s.toLocaleString('en-US'); shownScore = s; scoreEl.parentElement.classList.remove('bump'); void scoreEl.offsetWidth; scoreEl.parentElement.classList.add('bump'); }
-  if (st !== shownStars) { starsEl.textContent = '★'.repeat(st) + '☆'.repeat(STAR_TARGETS.length - st); shownStars = st; }
-  if (c !== shownCount) { countEl.textContent = String(c); shownCount = c; }
-}
-
-// ---- deterministic screenshot scenes ----
-function steps(n) { for (let i = 0; i < n; i++) game.step(1 / 60); }
-function setupShot(name) {
-  game = new Game(seed);
-  if (name === 'cover') {
-    // The opening view: full playground, mission card and the bobbing goal
-    // marker over the golden ball.
-    game.buildPlayground();
-    game.showIntro();
-    steps(95);
-  } else if (name === 'collapse') {
-    // Mid-demolition: the TNT beside the tower goes off, chain-detonates the
-    // second crate, and the frame freezes inside the double blast.
-    game.buildPlayground();
-    steps(80);
-    game.detonate(game.findExplosives().sort((a, b) => a.x - b.x)[0]);
-    steps(21);
-  } else if (name === 'vehicle') {
-    // The car mid-jump off the ramp, sailing over the domino run.
-    game.buildPlayground({ car: false });
-    steps(60);
-    const before = game.world.bodies.length;
-    game.car(600, 520);
-    // Pitch the whole car rigidly nose-up a touch (joint lengths are
-    // unchanged by a rigid rotation), give every part the same velocity.
-    const th = -0.12, c = Math.cos(th), s = Math.sin(th);
-    for (const b of game.world.bodies.slice(before)) {
-      const dx = b.x - 600, dy = b.y - 520;
-      b.x = 600 + dx * c - dy * s; b.y = 520 + dx * s + dy * c; b.angle += th;
-      b.vx = 400; b.vy = -170; b.va = 0; b.wake();
+function endPointer(e) {
+  if(!held||held.id!==e.pointerId)return;
+  if(game.hand && e.type==='pointerup') {
+    const b=game.hand.b;
+    if(held.travel<5) game.prime(b);
+    else if(e.timeStamp-held.when<85) {
+      b.vx=.55*b.vx+.65*held.dx;b.vy=.55*b.vy+.65*held.dy;
     }
-    game.dust(game.rampGeom.tip.x, game.rampGeom.tip.y, 10, '#e2cfa8', 1.4);
-    steps(10);
-  } else if (name === 'result') {
-    // Aftermath: tower down, golden ball on the grass, celebration banner.
-    game.buildPlayground();
-    steps(80);
-    game.detonate(game.findExplosives().sort((a, b) => a.x - b.x)[0]);
-    let n = 0;
-    while (!game.goldDone && n < 600) { game.step(1 / 60); n++; }
-    steps(48);
   }
-  syncFlags();
-  game.shownScore = game.score; // freeze-frame shows the settled counter
-  game.render(ctx);
-  updateHud();
-  window.__shotReady = true;
+  game.release();held=null;
+  if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
+}
+canvas.addEventListener('pointerup',endPointer);
+canvas.addEventListener('pointercancel',endPointer);
+canvas.addEventListener('pointerleave',()=>{if(!held)pointer=null;});
+window.addEventListener('blur',()=>{game.release();held=pointer=null;accumulator=0;lastFrame=0;});
+window.addEventListener('resize',redraw);
+
+function frame(now) {
+  if(shot)return;
+  const elapsed=lastFrame?Math.min(.06,(now-lastFrame)/1000):0;lastFrame=now;
+  if(!paused) {
+    game.slowTime=Math.max(0,game.slowTime-elapsed);
+    if(game.hitstop>0) game.hitstop=Math.max(0,game.hitstop-elapsed);
+    else {
+      accumulator+=elapsed*(slow||game.slowTime>0?.35:1);
+      while(accumulator>=STEP && game.hitstop<=0) {game.step();accumulator-=STEP;}
+    }
+  }
+  redraw();requestAnimationFrame(frame);
 }
 
-if (shot) {
-  setupShot(shot);
+if(shot) {
+  setUpShot();redraw();window.__shotReady=true;
 } else {
-  game.buildPlayground();
-  game.showIntro();
-  let last = performance.now(), acc = 0, fpsT = 0, fpsN = 0;
-  function frame(now) {
-    requestAnimationFrame(frame);
-    const elapsed = Math.min(0.1, (now - last) / 1000); last = now;
-    game.tickUI(elapsed);
-    if (!paused) {
-      acc += elapsed * (slowmo ? SLOWMO : 1);
-      let n = 0;
-      while (acc >= 1 / 60 && n < 4) { game.step(1 / 60); acc -= 1 / 60; n++; }
-      if (n === 4) acc = 0; // never spiral: drop time rather than freeze
-    }
-    game.render(ctx);
-    updateHud();
-    if (hintTimer > 0) { hintTimer -= elapsed; if (hintTimer <= 0) { hintEl.textContent = currentHint; hintEl.parentElement.classList.remove('warn'); } }
-    fpsT += elapsed; fpsN++;
-    if (fpsT >= 1) { window.__fps = Math.round(fpsN / fpsT); fpsT = 0; fpsN = 0; }
-  }
-  requestAnimationFrame(frame);
+  redraw();requestAnimationFrame(frame);
 }
