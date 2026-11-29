@@ -1,15 +1,18 @@
 // Toppleworks — a build-and-demolish physics sandbox, written from scratch for make.fun.
 // Author's note: the rigid-body engine, the game and every screenshot scene in this entry
 // were hand-written in this repository (no physics library); this entry point packages them.
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// The game (round 2): knock things down for a Destruction Score. Every crate, plank, beam,
+// domino, ball or car you topple scores points, each explosion adds +100, and topples that
+// follow within 1.5s build a combo multiplier (+10% a step, up to 2x); stars unlock at
+// 500 / 1,500 / 3,000. The objective is the golden ball on top of the tower: knock it off
+// for a +500 bonus. TNT crates blast harder than bombs and detonate in a chain (an explosion
+// or a fast hit sets nearby TNT off), the Wrecker tool drops a heavy iron ball, a Slow-Mo
+// toggle runs the world at 0.35x, and hard impacts shake the screen while stars and the
+// golden ball pop confetti. Node 22, standard library only: the game is this directory's game/
+// folder, plain static files a desktop browser loads offline (game/index.html and its ES
+// modules, no library and no network request). This program copies game/ and screenshots/
+// from beside this file to /output and writes /output/dossier.json, the summary the judge
+// reads, with the vendored make.fun library.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
