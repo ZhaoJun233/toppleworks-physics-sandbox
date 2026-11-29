@@ -6,56 +6,118 @@
 <title>Toppleworks — Build &amp; Demolish Physics Sandbox</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: "Segoe UI", system-ui, sans-serif; background: #20303c; color: #eef6fb; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
-  #topbar { width: 100%; max-width: 1420px; display: flex; align-items: center; gap: 14px; padding: 10px 16px; flex-wrap: wrap; }
-  #topbar h1 { font-size: 26px; letter-spacing: 3px; font-weight: 900; color: #ffd94d; text-shadow: 0 2px 0 #b7791f; }
-  #topbar .sub { color: #a9c6d8; font-size: 13px; }
-  #topbar .spacer { flex: 1; }
-  .pill { background: #2e4555; border: 1px solid #47687e; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: #eef6fb;
+    background: radial-gradient(1200px 600px at 50% -10%, #34557a 0%, #1d2f45 55%, #131f2e 100%) fixed;
+    display: flex; flex-direction: column; align-items: center; min-height: 100vh;
+  }
+  #topbar {
+    width: 100%; max-width: 1420px; display: flex; align-items: center; gap: 10px; padding: 10px 16px; flex-wrap: wrap;
+  }
+  .logo { display: flex; align-items: baseline; gap: 10px; margin-right: 4px; }
+  .logo h1 {
+    font-size: 27px; letter-spacing: 3px; font-weight: 900; line-height: 1;
+    background: linear-gradient(180deg, #fff3b0 0%, #ffd94d 45%, #ff9f1c 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 2px 0 #8a4b00) drop-shadow(0 4px 8px rgba(0,0,0,.35));
+  }
+  .logo .sub { color: #a9c6d8; font-size: 13px; font-style: italic; }
+  .spacer { flex: 1; }
+  .group { display: flex; gap: 4px; padding: 3px; border-radius: 13px; background: rgba(0,0,0,.22); box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
+  .pill {
+    background: linear-gradient(180deg, #34506a, #263d52); border: 1px solid #4b6f8a; border-radius: 999px; padding: 6px 13px;
+    font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.12); white-space: nowrap;
+  }
   .pill b { color: #ffd94d; }
-  button { font: inherit; cursor: pointer; border: 1px solid #47687e; background: #2e4555; color: #eef6fb; border-radius: 10px; padding: 7px 12px; }
-  button:hover { background: #3a5a70; }
-  button.active { background: #ffd94d; color: #20303c; border-color: #ffd94d; font-weight: 700; }
+  .pill.score { background: linear-gradient(180deg, #ffcf3d, #ff9f1c); color: #3a1d00; border-color: #ffe08a; font-weight: 800; }
+  .pill.score b { color: #3a1d00; font-size: 15px; }
+  .pill.score .stars { color: #7a3d00; letter-spacing: 1px; margin-left: 4px; }
+  .pill.bump { animation: bump .25s ease-out; }
+  @keyframes bump { 0% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  button {
+    font: inherit; cursor: pointer; color: #eef6fb; border-radius: 10px; padding: 7px 12px;
+    border: 1px solid #4b6f8a; background: linear-gradient(180deg, #3a5a74, #2a445a);
+    box-shadow: 0 2px 0 #18293a, 0 3px 8px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.14);
+    transition: transform .08s, background .15s, box-shadow .08s; white-space: nowrap;
+  }
+  button:hover { background: linear-gradient(180deg, #46708f, #33536c); }
+  button:active { transform: translateY(2px); box-shadow: 0 0 0 #18293a, inset 0 1px 0 rgba(255,255,255,.1); }
+  button.active {
+    background: linear-gradient(180deg, #ffe680, #ffc531); color: #2a1a00; border-color: #fff0a8; font-weight: 800;
+    box-shadow: 0 2px 0 #a86d00, 0 0 14px rgba(255,210,70,.45), inset 0 1px 0 rgba(255,255,255,.6);
+  }
+  .group button { box-shadow: none; border-color: transparent; background: transparent; padding: 6px 10px; }
+  .group button:hover { background: rgba(255,255,255,.08); }
+  .group button.active { background: linear-gradient(180deg, #ffe680, #ffc531); box-shadow: 0 0 12px rgba(255,210,70,.4); }
+  #boomBtn { background: linear-gradient(180deg, #ff6b4a, #d63a2e); border-color: #ff9b85; box-shadow: 0 2px 0 #7e1d17, 0 3px 10px rgba(214,58,46,.45), inset 0 1px 0 rgba(255,255,255,.3); font-weight: 700; }
+  #boomBtn:hover { background: linear-gradient(180deg, #ff8566, #e2483b); }
+  #slowBtn.active { background: linear-gradient(180deg, #8fb2ff, #5b8cff); color: #fff; border-color: #c4d6ff; box-shadow: 0 2px 0 #2c4fa8, 0 0 14px rgba(91,140,255,.5); }
   #wrap { display: flex; gap: 12px; align-items: flex-start; padding: 0 16px 12px; max-width: 1420px; width: 100%; }
-  #toolbar { display: flex; flex-direction: column; gap: 8px; width: 118px; flex: none; }
-  #toolbar .label { font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #8fb0c4; margin-top: 4px; }
-  #toolbar button { text-align: left; font-size: 14px; padding: 9px 10px; }
-  #stage { flex: 1; min-width: 0; }
-  canvas { width: 100%; height: auto; display: block; border-radius: 14px; box-shadow: 0 14px 40px rgba(0,0,0,.45); background: #7ec8f7; touch-action: none; cursor: grab; }
+  #toolbar {
+    display: flex; flex-direction: column; gap: 6px; width: 118px; flex: none; padding: 8px 6px; border-radius: 16px;
+    background: linear-gradient(180deg, rgba(52,80,106,.55), rgba(30,48,66,.55)); border: 1px solid rgba(120,160,190,.25);
+    box-shadow: 0 10px 30px rgba(0,0,0,.3);
+  }
+  #toolbar .label { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.6px; color: #8fb0c4; margin: 4px 4px 0; }
+  #toolbar button { text-align: left; font-size: 13.5px; padding: 8px 8px; display: flex; align-items: center; gap: 6px; }
+  #toolbar button .k { margin-left: auto; font-size: 10px; opacity: .55; font-weight: 700; }
+  #toolbar button.new::after { content: "NEW"; font-size: 8.5px; font-weight: 900; color: #fff; background: #ef5d60; border-radius: 6px; padding: 1px 4px; margin-left: auto; }
+  #toolbar button.new .k { display: none; }
+  #stage { flex: 1; min-width: 0; position: relative; }
+  canvas {
+    width: 100%; height: auto; display: block; border-radius: 16px; background: #7ec8f7; touch-action: none; cursor: grab;
+    box-shadow: 0 0 0 3px rgba(255,255,255,.08), 0 18px 50px rgba(0,0,0,.5);
+  }
   #hintbar { width: 100%; max-width: 1420px; padding: 0 16px 16px; color: #cfe3ef; font-size: 14px; display: flex; gap: 10px; align-items: center; }
-  #hintbar .dot { color: #ffd94d; }
+  #hintbar .dot { color: #ffd94d; text-shadow: 0 0 8px rgba(255,217,77,.7); }
+  #hintbar.warn { color: #ffd2c4; }
+  #hintbar.warn .dot { color: #ff6b4a; }
+  #hintbar .keys { margin-left: auto; color: #7f9db2; font-size: 12px; white-space: nowrap; }
+  #hintbar kbd { background: #2a445a; border: 1px solid #4b6f8a; border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font: inherit; font-size: 11px; color: #cfe3ef; }
+  @media (max-width: 900px) {
+    #wrap { flex-direction: column; }
+    #toolbar { flex-direction: row; flex-wrap: wrap; width: 100%; }
+    #toolbar .label { width: 100%; }
+    #hintbar .keys { display: none; }
+  }
 </style>
 </head>
 <body>
   <div id="topbar">
-    <h1>TOPPLEWORKS</h1>
-    <span class="sub">build it up · knock it down</span>
+    <div class="logo"><h1>TOPPLEWORKS</h1><span class="sub">build it up · knock it down</span></div>
     <span class="spacer"></span>
+    <span class="pill score" title="Destruction score — topple, smash and blow things up. Stars at 500 / 1,500 / 3,000.">🏆 <b id="score">0</b><span class="stars" id="stars">☆☆☆</span></span>
     <span class="pill">Bodies: <b id="count">0</b></span>
-    <button data-gravity="earth" class="active">🌍 Earth</button>
-    <button data-gravity="moon">🌙 Moon</button>
-    <button data-gravity="zero">🛰 Zero-G</button>
-    <button id="pauseBtn">⏸ Pause</button>
-    <button id="resetBtn">↺ Reset</button>
-    <button id="boomBtn">💥 Detonate</button>
+    <span class="group">
+      <button data-gravity="earth" class="active">🌍 Earth</button>
+      <button data-gravity="moon">🌙 Moon</button>
+      <button data-gravity="zero">🛰 Zero-G</button>
+    </span>
+    <button id="slowBtn" title="Slow motion (S)">🐢 Slow-Mo</button>
+    <button id="pauseBtn" title="Pause (Space)">⏸ Pause</button>
+    <button id="resetBtn" title="Reset the playground (R)">↺ Reset</button>
+    <button id="boomBtn" title="Set off every bomb and TNT crate (D)">💥 Detonate</button>
   </div>
   <div id="wrap">
     <div id="toolbar">
       <div class="label">Tools</div>
-      <button data-tool="drag" class="active" data-hint="Drag any object to move it — flick and release to throw it. Click a bomb to set it off.">✋ Drag / Throw</button>
-      <button data-tool="crate" data-hint="Click anywhere to drop a wooden crate. Stack them into towers.">📦 Crate</button>
-      <button data-tool="plank" data-hint="Click to place a wooden plank — bridges, roofs and domino tops.">🪵 Plank</button>
-      <button data-tool="beam" data-hint="Click to place a heavy steel beam. Great for crushing, terrible for floating.">🔩 Steel Beam</button>
-      <button data-tool="ball" data-hint="Click to drop a bouncy ball.">🔴 Ball</button>
-      <button data-tool="car" data-hint="Click to spawn a little car with two jointed wheels. Drag it up the ramp and let it fly.">🚗 Car</button>
-      <button data-tool="bomb" data-hint="Click to place a bomb, then click the bomb (or the Detonate button) to blow it up.">💣 Bomb</button>
-      <button data-tool="erase" data-hint="Click or drag over objects to erase them.">🧽 Eraser</button>
+      <button data-tool="drag" class="active" data-hint="Drag any object to move it — flick and release to throw it. Click a bomb or TNT crate to set it off.">✋ Drag<span class="k">1</span></button>
+      <button data-tool="crate" data-hint="Click anywhere to drop a wooden crate. Stack them into towers.">📦 Crate<span class="k">2</span></button>
+      <button data-tool="plank" data-hint="Click to place a wooden plank — bridges, roofs and domino tops.">🪵 Plank<span class="k">3</span></button>
+      <button data-tool="beam" data-hint="Click to place a heavy steel beam. Great for crushing, terrible for floating.">🔩 Beam<span class="k">4</span></button>
+      <button data-tool="ball" data-hint="Click to drop a bouncy ball.">🔴 Ball<span class="k">5</span></button>
+      <button data-tool="car" data-hint="Click to spawn a little car with two jointed wheels. Drag it up the ramp and let it fly.">🚗 Car<span class="k">6</span></button>
+      <div class="label">Boom</div>
+      <button data-tool="bomb" data-hint="Click to place a bomb, then click the bomb (or the Detonate button) to blow it up.">💣 Bomb<span class="k">7</span></button>
+      <button data-tool="tnt" class="new" data-hint="Click to place a TNT crate. Click it to detonate — blasts set off nearby TNT in a chain reaction, and so do hard hits.">🧨 TNT<span class="k">8</span></button>
+      <button data-tool="wrecker" class="new" data-hint="Click to drop a heavy wrecking ball — drag it high and let it fall, or fling it at a tower.">⚫ Wrecker<span class="k">9</span></button>
+      <button data-tool="erase" data-hint="Click or drag over objects to erase them.">🧽 Eraser<span class="k">0</span></button>
     </div>
     <div id="stage">
       <canvas id="cv" width="1280" height="800"></canvas>
     </div>
   </div>
-  <div id="hintbar"><span class="dot">●</span><span id="hint">Drag any object to move it — flick and release to throw it. Click a bomb to set it off.</span></div>
+  <div id="hintbar"><span class="dot">●</span><span id="hint">Drag any object to move it — flick and release to throw it. Click a bomb or TNT crate to set it off.</span>
+    <span class="keys"><kbd>Space</kbd> pause · <kbd>S</kbd> slow-mo · <kbd>D</kbd> detonate · <kbd>R</kbd> reset · <kbd>1</kbd>–<kbd>0</kbd> tools</span></div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -28,6 +28,9 @@ export class Body {
     this.sleepTime = 0;
     this.sleeping = false;
     this.bomb = !!opts.bomb;
+    // Bodies sharing a non-zero group never collide with each other (a car's
+    // wheels overlap its chassis; a chain's beads overlap the ball they hold).
+    this.group = opts.group || 0;
     if (this.isStatic) { this.mass = Infinity; this.invMass = 0; this.inertia = Infinity; this.invInertia = 0; }
     else if (this.shape === 'circle') {
       this.mass = this.density * Math.PI * this.r * this.r / 100;
@@ -134,24 +137,23 @@ function circleBox(circle, box, flip) {
   return { nx, ny, pen, px: p.x, py: p.y };
 }
 function boxBox(a, b) {
-  // SAT over both boxes' axes.
-  const axes = [];
-  for (const body of [a, b]) {
-    const c = Math.cos(body.angle), s = Math.sin(body.angle);
-    axes.push({ x: c, y: s }, { x: -s, y: c });
-  }
-  const ca = a.corners(), cb = b.corners();
-  let best = null;
-  for (const ax of axes) {
-    let minA = 1e18, maxA = -1e18, minB = 1e18, maxB = -1e18;
-    for (const p of ca) { const d = dot(p.x, p.y, ax.x, ax.y); minA = Math.min(minA, d); maxA = Math.max(maxA, d); }
-    for (const p of cb) { const d = dot(p.x, p.y, ax.x, ax.y); minB = Math.min(minB, d); maxB = Math.max(maxB, d); }
-    const overlap = Math.min(maxA, maxB) - Math.max(minA, minB);
+  // SAT over both boxes' axes, allocation-free: project each box onto the
+  // four axes analytically instead of building corner lists per axis.
+  const ca = Math.cos(a.angle), sa = Math.sin(a.angle), cb = Math.cos(b.angle), sb = Math.sin(b.angle);
+  const ahw = a.w / 2, ahh = a.h / 2, bhw = b.w / 2, bhh = b.h / 2;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  let pen = Infinity, nx = 0, ny = 0;
+  for (let k = 0; k < 4; k++) {
+    const ux = k === 0 ? ca : k === 1 ? -sa : k === 2 ? cb : -sb;
+    const uy = k === 0 ? sa : k === 1 ? ca : k === 2 ? sb : cb;
+    const ra = ahw * Math.abs(ca * ux + sa * uy) + ahh * Math.abs(-sa * ux + ca * uy);
+    const rb = bhw * Math.abs(cb * ux + sb * uy) + bhh * Math.abs(-sb * ux + cb * uy);
+    const pa = a.x * ux + a.y * uy, pb = b.x * ux + b.y * uy;
+    const overlap = Math.min(pa + ra, pb + rb) - Math.max(pa - ra, pb - rb);
     if (overlap <= 0) return null;
-    if (!best || overlap < best.pen) {
-      let nx = ax.x, ny = ax.y;
-      if (dot(b.x - a.x, b.y - a.y, nx, ny) < 0) { nx = -nx; ny = -ny; }
-      best = { nx, ny, pen: overlap };
+    if (overlap < pen) {
+      pen = overlap;
+      if (dx * ux + dy * uy < 0) { nx = -ux; ny = -uy; } else { nx = ux; ny = uy; }
     }
   }
   // Contact manifold: every corner inside the other box is its own contact.
@@ -159,10 +161,23 @@ function boxBox(a, b) {
   // point contacts balance torque the way a real support does — a single
   // (even averaged) point let thin planks seesaw until towers fell.
   const pts = [];
-  for (const p of cb) { const l = a.worldToLocal(p.x, p.y); if (Math.abs(l.x) <= a.w / 2 && Math.abs(l.y) <= a.h / 2) pts.push(p); }
-  for (const p of ca) { const l = b.worldToLocal(p.x, p.y); if (Math.abs(l.x) <= b.w / 2 && Math.abs(l.y) <= b.h / 2) pts.push(p); }
-  if (pts.length === 0) pts.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-  return pts.map(p => ({ ...best, px: p.x, py: p.y, count: pts.length }));
+  const SX = [-1, 1, 1, -1], SY = [-1, -1, 1, 1];
+  for (let i = 0; i < 4; i++) { // corners of b inside a
+    const lx = SX[i] * bhw, ly = SY[i] * bhh;
+    const px = b.x + lx * cb - ly * sb, py = b.y + lx * sb + ly * cb;
+    const qx = px - a.x, qy = py - a.y;
+    if (Math.abs(qx * ca + qy * sa) <= ahw && Math.abs(-qx * sa + qy * ca) <= ahh) pts.push(px, py);
+  }
+  for (let i = 0; i < 4; i++) { // corners of a inside b
+    const lx = SX[i] * ahw, ly = SY[i] * ahh;
+    const px = a.x + lx * ca - ly * sa, py = a.y + lx * sa + ly * ca;
+    const qx = px - b.x, qy = py - b.y;
+    if (Math.abs(qx * cb + qy * sb) <= bhw && Math.abs(-qx * sb + qy * cb) <= bhh) pts.push(px, py);
+  }
+  if (pts.length === 0) pts.push((a.x + b.x) / 2, (a.y + b.y) / 2);
+  const count = pts.length / 2, out = new Array(count);
+  for (let i = 0; i < count; i++) out[i] = { nx, ny, pen, px: pts[i * 2], py: pts[i * 2 + 1], count };
+  return out;
 }
 export function collide(a, b) {
   // Always returns an array of contacts (empty when separated).
@@ -219,14 +234,24 @@ function solveContact(a, b, hit, dt = 1 / 120) {
   }
 }
 
+// Safety limits: nothing may move faster than this, so a bad contact can
+// never fling a body into a NaN / infinite-velocity blow-up.
+export const MAX_SPEED = 2600, MAX_SPIN = 40;
+
 export class World {
   constructor() {
     this.bodies = []; this.joints = [];
     this.gravity = 980; // px/s^2, Earth by default
     this.time = 0;
+    // Random source for explosions. The game swaps in its seeded RNG so the
+    // ?shot= scenes stay deterministic even when something blows up.
+    this.rand = Math.random;
+    // Contact events from the last step: {a, b, x, y, nx, ny, speed}.
+    this.impacts = [];
   }
   add(body) { this.bodies.push(body); return body; }
   remove(body) {
+    body.removed = true;
     this.bodies = this.bodies.filter(b => b !== body);
     this.joints = this.joints.filter(j => j.a !== body && j.b !== body);
   }
@@ -241,47 +266,97 @@ export class World {
     }
     return null;
   }
+  // Radial blast. Returns the bodies it pushed (with their 0..1 falloff) so
+  // the game can score them and chain-detonate other explosives.
   explode(x, y, radius = 260, power = 620) {
+    const rand = this.rand, hit = [];
     for (const b of this.bodies) {
       if (b.isStatic) continue;
       const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy);
       if (d > radius) continue;
       const fall = 1 - d / radius, nx = dx / (d || 1), ny = dy / (d || 1);
       b.wake();
-      b.vx += nx * power * fall + (Math.random() - 0.5) * 60;
+      b.vx += nx * power * fall + (rand() - 0.5) * 60;
       b.vy += ny * power * fall - 190 * fall;
-      b.va += (Math.random() - 0.5) * 5 * fall;
+      b.va += (rand() - 0.5) * 5 * fall;
+      hit.push({ body: b, fall, dist: d });
     }
+    return hit;
   }
   step(dt) {
     this.time += dt;
+    this.impacts = [];
     const sub = 4, h = dt / sub;
     for (let s = 0; s < sub; s++) {
       for (const b of this.bodies) {
         if (b.isStatic || b.sleeping) continue;
         b.vy += this.gravity * h;
         b.vx *= (1 - 0.02 * h); b.vy *= (1 - 0.01 * h); b.va *= (1 - 0.35 * h);
+        // Safety: clamp runaway velocities, and park any body that went
+        // non-finite far below the world so the cull pass removes it before
+        // a NaN can spread through its contacts.
+        const sp = Math.hypot(b.vx, b.vy);
+        if (sp > MAX_SPEED) { b.vx *= MAX_SPEED / sp; b.vy *= MAX_SPEED / sp; }
+        if (b.va > MAX_SPIN) b.va = MAX_SPIN; else if (b.va < -MAX_SPIN) b.va = -MAX_SPIN;
         b.x += b.vx * h; b.y += b.vy * h; b.angle += b.va * h;
+        if (!Number.isFinite(b.x + b.y + b.angle + b.vx + b.vy + b.va)) {
+          b.x = 0; b.y = 99999; b.vx = b.vy = b.va = 0; b.angle = 0; b.sleeping = true;
+        }
       }
+      // Broadphase once per substep: cache every AABB (slightly fattened so
+      // the relaxation passes' small position corrections stay covered) and
+      // collect candidate pairs in the same i<j order the solver always used,
+      // instead of rebuilding corner lists for every pair in all 8 passes.
+      const bodies = this.bodies, n = bodies.length, M = 3;
+      const minX = new Float64Array(n), maxX = new Float64Array(n), minY = new Float64Array(n), maxY = new Float64Array(n);
+      const order = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const bb = bodies[i].aabb();
+        minX[i] = bb.minX - M; maxX[i] = bb.maxX + M; minY[i] = bb.minY - M; maxY[i] = bb.maxY + M;
+        order[i] = i;
+      }
+      // Sweep-and-prune along x, then sort the found pairs back into plain
+      // (i, j) index order so the solver visits contacts exactly as before.
+      order.sort((p, q) => minX[p] - minX[q]);
+      const keys = [];
+      for (let oi = 0; oi < n; oi++) {
+        const i = order[oi], a = bodies[i], aIdle = a.isStatic || a.sleeping, ax = maxX[i];
+        for (let oj = oi + 1; oj < n; oj++) {
+          const j = order[oj];
+          if (minX[j] > ax) break;
+          const b = bodies[j];
+          // Two idle bodies can only produce a skipped contact — skip early.
+          if (aIdle && (b.isStatic || b.sleeping)) continue;
+          if (a.group !== 0 && a.group === b.group) continue;
+          if (maxY[i] < minY[j] || maxY[j] < minY[i]) continue;
+          keys.push(i < j ? i * 65536 + j : j * 65536 + i);
+        }
+      }
+      keys.sort((p, q) => p - q);
+      const pairs = new Array(keys.length * 2);
+      for (let k = 0; k < keys.length; k++) { pairs[k * 2] = bodies[Math.floor(keys[k] / 65536)]; pairs[k * 2 + 1] = bodies[keys[k] % 65536]; }
       // A few relaxation passes keep stacks and chains stable.
       for (let iter = 0; iter < 8; iter++) {
-        for (let i = 0; i < this.bodies.length; i++) {
-          for (let j = i + 1; j < this.bodies.length; j++) {
-            const a = this.bodies[i], b = this.bodies[j];
-            if (a.isStatic && b.isStatic) continue;
-            const aa = a.aabb(), bb = b.aabb();
-            if (aa.maxX < bb.minX || bb.maxX < aa.minX || aa.maxY < bb.minY || bb.maxY < aa.minY) continue;
-            const hits = collide(a, b);
-            if (hits.length > 0) {
-              // A sleeping body is left alone unless something fast hits it:
-              // waking it for every resting contact kept stacks awake forever.
-              if (a.sleeping || b.sleeping) {
-                const fast = Math.max(Math.hypot(a.vx, a.vy), Math.hypot(b.vx, b.vy));
-                if (fast < 40) continue;
-                a.wake(); b.wake();
-              }
-              for (const hit of hits) solveContact(a, b, hit, h);
+        for (let k = 0; k < pairs.length; k += 2) {
+          const a = pairs[k], b = pairs[k + 1];
+          // A sleeping body is left alone unless something fast hits it:
+          // waking it for every resting contact kept stacks awake forever.
+          // (Checked before the narrow phase — a slow pair is skipped anyway.)
+          const lazy = a.sleeping || b.sleeping;
+          if (lazy && Math.max(Math.hypot(a.vx, a.vy), Math.hypot(b.vx, b.vy)) < 40) continue;
+          const hits = collide(a, b);
+          if (hits.length > 0) {
+            if (lazy) { a.wake(); b.wake(); }
+            if (iter === 0 && this.impacts.length < 96) {
+              // Record how hard the pair met (closing speed along the normal)
+              // before the solver resolves it — the game turns these into
+              // dust, sparks, screen shake and TNT triggers.
+              const hit = hits[0];
+              const va = a.velocityAt(hit.px, hit.py), vb = b.velocityAt(hit.px, hit.py);
+              const closing = -dot(vb.x - va.x, vb.y - va.y, hit.nx, hit.ny);
+              if (closing > 70) this.impacts.push({ a, b, x: hit.px, y: hit.py, nx: hit.nx, ny: hit.ny, speed: closing });
             }
+            for (const hit of hits) solveContact(a, b, hit, h);
           }
         }
         for (const j of this.joints) { j.solve(); j.solve(); }
@@ -297,8 +372,13 @@ export class World {
         } else b.sleepTime = 0;
       }
     }
-    // Cull anything that fell out of the world.
-    this.bodies = this.bodies.filter(b => b.y < 1400 && b.x > -600 && b.x < 1900);
-    this.joints = this.joints.filter(j => this.bodies.includes(j.a) && this.bodies.includes(j.b));
+    // Cull anything that fell out of the world (or was parked by the NaN guard).
+    const before = this.bodies.length;
+    this.bodies = this.bodies.filter(b => {
+      const keep = b.y < 1400 && b.y > -3000 && b.x > -600 && b.x < 1900;
+      if (!keep) b.removed = true;
+      return keep;
+    });
+    if (this.bodies.length !== before) this.joints = this.joints.filter(j => !(j.a.removed || j.b.removed));
   }
 }
