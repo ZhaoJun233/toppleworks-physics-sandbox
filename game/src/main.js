@@ -1,4 +1,4 @@
-import { STEP, clamp } from './engine.js';
+import { PhysicsYard, STEP, clamp } from './engine.js';
 import { FoundryGame, YardCamera, FLOOR, rack, toolIcon } from './game.js';
 
 const query = new URLSearchParams(location.search);
@@ -34,6 +34,42 @@ function tiltStoreys() {
   }
 }
 
+function stageCover() {
+  tiltStoreys();
+  swingAtTower();
+  const support=game.tower.find(b=>b.floor===0 && b.kind==='crate');
+  const loose=game.spawn('crate',support.x-45,FLOOR-20,{asleep:true});
+  for(const [b,tilt] of [[support,-.17],[loose,.24]]) {
+    b.angle=tilt;
+    b.updateBounds();
+    b.y=FLOOR-b.ey;
+  }
+  const ball=game.wrecker, x=ball.x+ball.r*.94, y=ball.y-ball.r*.32;
+  const first=game.particles.length;
+  game.burst(x,y,30,'spark');
+  for(const p of game.particles.slice(first)) {
+    const travel=.017+game.rng()*.065;
+    p.x+=p.vx*travel;
+    p.y+=p.vy*travel;
+  }
+}
+
+function stageFallingGold() {
+  // Advance the payload's free flight separately to hold the blast at its peak.
+  const flight=new PhysicsYard(), ball=game.gold;
+  flight.gravity=game.world.gravity;
+  flight.bodies.push(ball);
+  Object.assign(ball,{x:ball.start.x,y:ball.start.y,vx:224,vy:-52,spin:2.5});
+  ball.wake();
+  game.goldTrail=[];
+  for(let i=0;i<94;i++) {
+    flight.step();
+    if(i>=63 && i%3===0) game.goldTrail.push({x:ball.x,y:ball.y});
+  }
+  game.missions[0]=ball.y-ball.start.y>=200;
+  game.numbers.push({x:ball.x+55,y:ball.y-12,label:'+500',age:0,gold:true});
+}
+
 function stageCollapse() {
   swingAtTower();
   const charge=game.tower.find(b=>b.floor===2 && b.kind==='tnt');
@@ -47,6 +83,7 @@ function stageCollapse() {
   game.score=1240;game.combo=6;game.lastTopple=game.time;
   game.banners=[];game.missions=[false,false,false];game.numbers=[];
   for(const [x,y,n] of [[578,284,100],[710,330,60],[621,434,50]]) game.popup(x,y,'+'+n);
+  stageFallingGold();
 }
 
 function stageJump() {
@@ -79,7 +116,7 @@ function stageAftermath() {
 }
 
 function setUpShot() {
-  if(shot==='cover') {tiltStoreys();swingAtTower();}
+  if(shot==='cover') stageCover();
   if(shot==='collapse') stageCollapse();
   if(shot==='vehicle') stageJump();
   if(shot==='result') stageAftermath();
